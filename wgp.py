@@ -3038,8 +3038,13 @@ if resolution_preferences:
 server_config.setdefault(gradio_queue_focus_patch.FOCUS_QUEUE_SERVER_CONFIG_KEY, 1)
 gradio_queue_focus_patch.BACKGROUND_SCHEDULER_DEFAULT_ENABLED = bool(server_config.get(gradio_queue_focus_patch.FOCUS_QUEUE_SERVER_CONFIG_KEY, 1))
 # i18n: translate the UI into the configured language (default: English).
-from shared import i18n as wgp_i18n
-wgp_i18n.activate(server_config.get("UI_language", "en"))
+# Wrapped so a missing/renamed i18n module degrades to the English UI
+# instead of aborting startup.
+try:
+    from shared import i18n as wgp_i18n
+    wgp_i18n.activate(server_config.get("UI_language", "en"))
+except Exception as _i18n_error:  # pragma: no cover - optional add-on
+    print(f"[i18n] disabled, keeping English UI: {_i18n_error}")
 gradio_queue_focus_patch.install()
 gradio_model_switch_patch.install(verbose=ui_perf_debug)
 gradio_startup_patch.install()

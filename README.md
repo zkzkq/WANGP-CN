@@ -8,7 +8,7 @@
   <a href="README_EN.md">English</a> | 简体中文
 </p>
 
-> **关于本仓库**：WANGP-CN 是 [deepbeepmeep/WanGP](https://github.com/deepbeepmeep/WanGP)（基于上游 v20.30）的中文版分支，唯一新增功能是**完整的界面中文本地化**（commit `fae3eaf6`）：在 *配置（Configuration）→ 常规（General）→ 界面语言（UI Language）* 中选择「简体中文」，保存并重启即可切换为中文界面；默认仍为英文，不改变上游任何行为。除中文界面外，功能与上游完全一致。
+> **关于本仓库**：WANGP-CN 是 [deepbeepmeep/WanGP](https://github.com/deepbeepmeep/WanGP)（基于上游 v20.30）的中文版分支，唯一新增功能是*把界面完整中文化*（含主界面、全部插件页签、选项标签与按钮文案），并修复了中文标签下插件页签初始化失败的问题。
 >
 > 想要中文界面请克隆本仓库：`git clone https://github.com/zkzkq/WANGP-CN.git`；跟随上游更新可 `git remote add upstream https://github.com/deepbeepmeep/WanGP.git` 后合并 `upstream/main`。
 
@@ -78,6 +78,40 @@ WanGP 是开源生成式模型的一站式超级应用：创作视频、图像�
 >
 > **请只使用官方 GitHub 仓库或 wangp.ai / wan2gp.ai 网站。除非在此明确声明，WanGP 与任何使用 WanGP/Wan2GP 名号的第三方服务无关。**
 
+
+## 🇨🇳 中文界面：覆盖范围与扩展方式
+
+本分支的中文化由 `shared/i18n.py` 在启动时对 Gradio 组件做一层轻量包装（monkey-patch），词条存放在 `shared/i18n_zh_CN.json`，**不修改上游任何业务逻辑**。默认语言由 `wgp_config.json` 的 `"UI_language": "zh_CN"` 决定，也可以在「配置 → 界面语言（需重启）」里切换。
+
+### 覆盖范围（v20.30 实测）
+
+| 范围 | 状态 |
+| --- | --- |
+| 主界面与所有插件页签 | 105 / 119 为中文；剩余 14 项是品牌名（LoRAs、3D、MMAudio、PrismAudio、FlashVSR、RelayVSR、SeedVR2、PiD、Python、Deepy） |
+| 控件标签 / 提示 / 占位符 | 仅剩 23 条英文，均为品牌名、技术名（Top-p、NAG Tau、NAG Alpha）与占位示例 |
+| 按钮文案 | 除队列行由前端 JS 生成的 `Run` 与两个内部隐藏按钮外，全部中文 |
+| 下拉 / 单选选项 | 常用选项（视频模式、控制视频、音频来源、保存策略、开关类、比例适配等）已中文；模型名、分辨率、纯数字保持原样 |
+
+### 已知仍为英文的部分（按设计）
+
+- 模型描述长段（随所选模型变化，文本位于模型定义模块内，未纳入词表）。
+- 状态行 `No Model is Loaded / Ready`、`Attention mode … CUDA Graphs ON …`（前端模板拼接的 HTML，Python 侧没有单字符串可命中）。
+- Markdown 帮助页、提示词示例，以及 `custom_url_1`、`SKILL.md`、`1024x2048` 这类占位符。
+
+### 实现要点（相对上游新增）
+
+1. **组件构造器包装**：`Button / Textbox / Dropdown / Slider / Radio / Checkbox / UploadButton / DownloadButton / Tab / TabItem / Accordion / Markdown / HTML` 等，外加第三方 `gradio_rangeslider.RangeSlider` 与项目自带的 `HierarchySelector`。
+2. **`CHOICE_COMPONENTS`**：只翻译 `(label, value)` 元组里的 label；纯字符串选项原样保留，避免改变提交给后端的值。
+3. **`STRING_VALUE_COMPONENTS`**：按钮文案以 `value=` 传入时同样翻译（`Add Mask`、`Load Video` 这类）。
+4. **`gr.update()` 包装**：覆盖启动后动态写入的文本，例如 LoRA 预设提示与状态行。
+5. **图标前缀剥离**：`✓ Apply`、`💾 Save` 之类保留符号、只翻词。
+6. **修复上游 `KeyError: '媒体生成器'`**：`shared/utils/plugins.py` 改为按标签反查插件（`_resolve_plugin_for_label`），并为中文标签注册别名；插件页签在中文界面下不再导致启动失败。
+
+### 追加词条
+
+在 `shared/i18n_zh_CN.json` 里加一行 `"English text": "中文译文"`，保存后重启（或在配置页把语言切成 English 再切回简体中文）即生效；带图标的按钮只需写不含图标的部分。
+
+> 上游更新覆盖 `wgp.py` / `shared/utils/plugins.py` 时，请以「重新合并 i18n 补丁」的方式处理，不要整文件回退成上游版本。
 
 ## 📋 目录
 

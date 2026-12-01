@@ -27,6 +27,7 @@ which is why the setting is labelled "(requires restart)".
 from __future__ import annotations
 
 import functools
+import importlib
 import inspect
 import json
 import os
@@ -44,6 +45,9 @@ POSITIONAL_TEXT_COMPONENTS = {
     "AccordionItem",
     "Markdown",
     "Button",
+    # gr.UploadButton / gr.DownloadButton both take ``label`` as first arg
+    "UploadButton",
+    "DownloadButton",
 }
 
 # every component class whose __init__ we wrap (kwargs translation)
@@ -71,7 +75,21 @@ COMPONENT_NAMES = (
     "Files",
     "Gallery",
     "UploadButton",
+    "DownloadButton",
     "JSON",
+)
+
+# components whose visible option labels live in choices=(label, value) tuples
+CHOICE_COMPONENTS = ("Radio", "Dropdown", "CheckboxGroup")
+
+# buttons show their caption in value= when it is not given as label
+STRING_VALUE_COMPONENTS = ("Button", "UploadButton", "DownloadButton")
+
+# third party / project specific components patched with the same wrapper.
+# Their label / info arrive as kwargs, so positional translation is off.
+EXTERNAL_TEXT_COMPONENTS = (
+    ("gradio_rangeslider", "RangeSlider"),
+    ("shared.gradio.hierarchy_selector", "HierarchySelector"),
 )
 
 # toast helpers treated as functions
@@ -99,6 +117,14 @@ _PREFIX_TEMPLATES = {
 }
 _PREFIX_TEMPLATES = dict(sorted(_PREFIX_TEMPLATES.items(), key=lambda kv: -len(kv[0])))
 
+# static prefixes of dynamic labels built with f-strings (longest match wins)
+_TEXT_PREFIXES = {
+    "Number of frames (24 frames = 1s), current duration: ": "\u5e27\u6570\uff0824 \u5e27 = 1 \u79d2\uff09\uff0c\u5f53\u524d\u65f6\u957f\uff1a",
+    "Resolution Budget (MP) \u00b7 ": "\u5206\u8fa8\u7387\u9884\u7b97\uff08MP\uff09\u00b7 ",
+    "Gradio cache folder: ": "Gradio \u7f13\u5b58\u76ee\u5f55\uff1a",
+}
+_TEXT_PREFIXES = dict(sorted(_TEXT_PREFIXES.items(), key=lambda kv: -len(kv[0])))
+
 _LANG = "en"
 _DICT = {}
 _ACTIVE = False
@@ -120,10 +146,27 @@ def _load_dict(language: str) -> dict:
 
 
 def t(text):
-    """Translate a single string (dict lookup; passthrough on miss)."""
+    """Translate a single string (dict lookup, then dynamic-label prefixes)."""
     if not isinstance(text, str) or not _DICT:
         return text
-    return _DICT.get(text, text)
+    hit = _DICT.get(text)
+    if hit is not None:
+        return hit
+    for prefix, replacement in _TEXT_PREFIXES.items():
+        if text.startswith(prefix):
+            return replacement + text[len(prefix):]
+    # strings with a leading icon / bullet ("\u2713 Apply", "\U0001f4be Save"): keep the
+    # decoration, translate the words behind it.
+    lead = 0
+    for ch in text:
+        if ch.isalnum() or "\u4e00" <= ch <= "\u9fff":
+            break
+        lead += 1
+    if 0 < lead < len(text):
+        inner = _DICT.get(text[lead:])
+        if inner is not None:
+            return text[:lead] + inner
+    return text
 
 
 def _translate_message(message):
@@ -138,7 +181,28 @@ def _translate_message(message):
     return message
 
 
-def _patched_init(original_init, positional_text: bool):
+def _translate_choices(choices):
+    """Translate the visible label of (label, value) choices only.
+
+    A plain string choice doubles as its submitted value, so translating it would
+    silently change what the backend receives; those are left untouched.
+    """
+    if not _DICT or not isinstance(choices, (list, tuple)) or not choices:
+        return choices
+    result = []
+    for item in choices:
+        if (
+            isinstance(item, (list, tuple))
+            and len(item) >= 2
+            and isinstance(item[0], str)
+        ):
+            result.append((t(item[0]),) + tuple(item[1:]))
+        else:
+            result.append(item)
+    return result
+
+
+def _patched_init(original_init, positional_text: bool, component_name=None):
     """Build a wrapped __init__ translating kwargs (and arg0 if asked)."""
 
     @functools.wraps(original_init)
@@ -150,7 +214,32 @@ def _patched_init(original_init, positional_text: bool):
             value = kwargs.get(key)
             if isinstance(value, str):
                 kwargs[key] = t(value)
+        if component_name in STRING_VALUE_COMPONENTS:
+            value = kwargs.get("value")
+            if isinstance(value, str) and value:
+                kwargs["value"] = t(value)
+        if component_name in CHOICE_COMPONENTS:
+            if "choices" in kwargs:
+                kwargs["choices"] = _translate_choices(kwargs["choices"])
+            elif args and isinstance(args[0], (list, tuple)):
+                args = (_translate_choices(args[0]),) + args[1:]
         return original_init(self, *args, **kwargs)
+
+    return wrapper
+
+
+def _patched_update(original):
+    """Build a wrapped gr.update() translating closed-vocabulary values."""
+
+    @functools.wraps(original)
+    def wrapper(**kwargs):
+        for key in ("value", "label", "info", "placeholder"):
+            value = kwargs.get(key)
+            if isinstance(value, str) and value:
+                kwargs[key] = t(value)
+        if "choices" in kwargs:
+            kwargs["choices"] = _translate_choices(kwargs["choices"])
+        return original(**kwargs)
 
     return wrapper
 
@@ -181,7 +270,21 @@ def _install_patches():
         if name not in _ORIGINAL_INITS:
             _ORIGINAL_INITS[name] = cls.__init__
         positional = name in POSITIONAL_TEXT_COMPONENTS
-        cls.__init__ = _patched_init(cls.__init__, positional)
+        cls.__init__ = _patched_init(cls.__init__, positional, name)
+
+    for module_name, cls_name in EXTERNAL_TEXT_COMPONENTS:
+        try:
+            module = importlib.import_module(module_name)
+        except Exception:
+            continue
+        cls = getattr(module, cls_name, None)
+        if cls is None or not inspect.isclass(cls) or id(cls) in seen:
+            continue
+        seen.add(id(cls))
+        key = "%s.%s" % (module_name, cls_name)
+        if key not in _ORIGINAL_INITS:
+            _ORIGINAL_INITS[key] = cls.__init__
+        cls.__init__ = _patched_init(cls.__init__, False, cls_name)
 
     for name in TOAST_FUNCTIONS:
         fn = getattr(gr, name, None)
@@ -190,6 +293,12 @@ def _install_patches():
         if name not in _ORIGINAL_TOASTS:
             _ORIGINAL_TOASTS[name] = fn
         setattr(gr, name, _patched_toast(fn))
+
+    update_fn = getattr(gr, "update", None)
+    if callable(update_fn) and not inspect.isclass(update_fn):
+        if "update" not in _ORIGINAL_TOASTS:
+            _ORIGINAL_TOASTS["update"] = update_fn
+        gr.update = _patched_update(update_fn)
 
     error_cls = getattr(gr, ERROR_CLASS, None)
     if inspect.isclass(error_cls):
@@ -209,7 +318,14 @@ def _uninstall_patches():
     import gradio as gr
 
     for name, original in _ORIGINAL_INITS.items():
-        cls = getattr(gr, name, None)
+        if "." in name:
+            module_name, cls_name = name.split(".", 1)
+            try:
+                cls = getattr(importlib.import_module(module_name), cls_name, None)
+            except Exception:
+                cls = None
+        else:
+            cls = getattr(gr, name, None)
         if cls is not None:
             cls.__init__ = original
     for name, original in _ORIGINAL_TOASTS.items():

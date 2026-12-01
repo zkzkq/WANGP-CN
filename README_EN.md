@@ -75,6 +75,38 @@ WanGP is a one-stop super app for open source generative models: create videos, 
 > **Use only the official GitHub repository or wangp.ai / wan2gp.ai websites. WanGP is not affiliated to any other third-party service using the WanGP/Wan2GP names**, unless explicitly stated here.
 
 
+## 🇨🇳 Chinese UI: coverage and how to extend it
+
+The Chinese translation is applied at startup by `shared/i18n.py`, which wraps Gradio component constructors and looks every label up in `shared/i18n_zh_CN.json`. No upstream business logic is modified. The default language comes from `"UI_language": "zh_CN"` in `wgp_config.json` and can be switched from *Settings -> UI Language (requires restart)*.
+
+### Coverage (measured on v20.30)
+
+| Area | State |
+| --- | --- |
+| Main UI and every plugin tab | 105 of 119 tabs in Chinese; the remaining 14 are brand names (LoRAs, 3D, MMAudio, PrismAudio, FlashVSR, RelayVSR, SeedVR2, PiD, Python, Deepy) |
+| Labels / info / placeholders | 23 English strings left: brand and technical names (Top-p, NAG Tau, NAG Alpha) plus placeholder examples |
+| Button captions | Chinese everywhere except the JS-rendered `Run` in queue rows and two hidden internal buttons |
+| Dropdown / radio options | Common options (video mode, control video, audio source, save strategy, on/off, aspect fitting) are translated; model names, resolutions and plain numbers stay as-is |
+
+### Deliberately untranslated
+
+- Per-model description paragraphs (they live in the model definition modules).
+- Status lines such as `No Model is Loaded / Ready` and `Attention mode ... CUDA Graphs ON ...`, assembled from HTML templates on the front end.
+- Markdown help pages, prompt examples and placeholders such as `custom_url_1`, `SKILL.md`, `1024x2048`.
+
+### Implementation notes (what this branch adds)
+
+1. Constructor wrappers for `Button / Textbox / Dropdown / Slider / Radio / Checkbox / UploadButton / DownloadButton / Tab / TabItem / Accordion / Markdown / HTML` and, additionally, `gradio_rangeslider.RangeSlider` and the bundled `HierarchySelector`.
+2. `CHOICE_COMPONENTS`: only the label of `(label, value)` tuples is translated, so the value sent back to the backend never changes.
+3. `STRING_VALUE_COMPONENTS`: captions passed through `value=` are translated too.
+4. A `gr.update()` wrapper, so text written by callbacks (LoRA preset hint, status line) is translated as well.
+5. Icon-prefix stripping, which keeps the symbol in `✓ Apply` / `💾 Save` and translates the words behind it.
+6. A fix for the upstream `KeyError: '媒体生成器'`: `shared/utils/plugins.py` now resolves plugins by English or translated label (`_resolve_plugin_for_label`) and registers an alias for the translated one.
+
+### Adding entries
+
+Add a `"English text": "中文译文"` pair to `shared/i18n_zh_CN.json` and restart (or toggle the UI language to English and back). For buttons with an icon, key on the text without the icon.
+
 ## 📋 Table of Contents
 
 - [🚀 Quick Start](#-quick-start)

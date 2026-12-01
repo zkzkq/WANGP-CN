@@ -2033,6 +2033,8 @@ class WAN2GPApplication:
                 continue  # The credits are the final page inside Infos.
             for tab_id, tab in plugin.tabs.items():
                 self.tab_to_plugin_map[tab.label] = plugin
+                # i18n: also register the translated label so both spellings resolve.
+                self.tab_to_plugin_map.setdefault(i18n_translate(tab.label), plugin)
                 tab_info = {
                     'id': tab_id,
                     'label': tab.label,
@@ -2069,12 +2071,14 @@ class WAN2GPApplication:
                 new_tab._i18n_orig_label = tab_info['label']
                 new_tab.elem_id = f"wangp-addon-tab-{new_tab._id}"
                 self.all_rendered_tabs.append(new_tab)
-                plugin = self.tab_to_plugin_map.get(getattr(new_tab, "_i18n_orig_label", new_tab.label)) or self.tab_to_plugin_map[new_tab.label]
-                navigation = plugin_navigation(tab_info['plugin_id'], plugin)
+                plugin = (self._resolve_plugin_for_label(getattr(new_tab, "_i18n_orig_label", None))
+                          or self._resolve_plugin_for_label(new_tab.label))
+                navigation = plugin_navigation(tab_info['plugin_id'], plugin) if plugin is not None else None
                 if navigation and navigation.tab_id == new_tab.id:
                     from shared.utils.plugin_navigation import toolbar_html
                     gr.HTML(toolbar_html(navigation, tab_info['label']), elem_classes="wangp-addon-controls", padding=False)
-                plugin.goto_media_tab = goto_media_tab
+                if plugin is not None:
+                    plugin.goto_media_tab = goto_media_tab
                 constructor = tab_info['component_constructor']
                 if self._component_constructor_accepts_api(constructor):
                     if not hasattr(plugin, "_wangp_session") or getattr(plugin, "_wangp_session", None) is None:
@@ -2085,6 +2089,18 @@ class WAN2GPApplication:
                         constructor(plugin._wangp_session)
                 else:
                     constructor()
+
+    def _resolve_plugin_for_label(self, label):
+        """i18n: look a plugin up by English or translated tab label."""
+        if not isinstance(label, str):
+            return None
+        plugin = self.tab_to_plugin_map.get(label)
+        if plugin is not None:
+            return plugin
+        for english_label, candidate in self.tab_to_plugin_map.items():
+            if i18n_translate(english_label) == label:
+                return candidate
+        return None
 
     @staticmethod
     def _component_constructor_accepts_api(component_constructor: callable) -> bool:
@@ -2112,10 +2128,11 @@ class WAN2GPApplication:
                 # i18n: map lookups use the untranslated label, with the
                 # translated label kept as a fallback.
                 lookup_label = getattr(tab, "_i18n_orig_label", tab.label)
-                plugin = self.tab_to_plugin_map.get(lookup_label, self.tab_to_plugin_map[tab.label])
+                plugin = (self._resolve_plugin_for_label(lookup_label)
+                          or self._resolve_plugin_for_label(tab.label))
                 event = set_save_form_event(event.then)
                 event.then(fn=self._handle_one_tab_selection, inputs=[state_component, gr.State(lookup_label)],
-                           outputs=plugin.on_tab_outputs if hasattr(plugin, "on_tab_outputs") else None,
+                           outputs=plugin.on_tab_outputs if plugin is not None and hasattr(plugin, "on_tab_outputs") else None,
                            show_progress="hidden", trigger_mode="multiple")
 
     def _handle_tab_selection(self, state: dict, evt: gr.SelectData):
