@@ -420,6 +420,10 @@ class ConfigTabPlugin(WAN2GPPlugin):
                         choices=ui_studio.THEME_CHOICES,
                         value=self.server_config.get("UI_theme", "default"), label="UI Theme (requires restart)"
                     )
+                    self.UI_language_choice = gr.Dropdown(
+                        choices=[("English", "en"), ("简体中文", "zh_CN")],
+                        value=self.server_config.get("UI_language", "en"), label="UI Language (requires restart)"
+                    )
                     self.floating_generate_button_choice = gr.Checkbox(
                         value=self.server_config.get("floating_generate_button", True),
                         label="Enable Floating Action Buttons (requires restart)",
@@ -1141,7 +1145,7 @@ class ConfigTabPlugin(WAN2GPPlugin):
             self.transformer_types_choices, self.show_all_model_filter_choice, self.fit_canvas_choice,
             self.attention_choice, self.sage2_first_step_precise_choice, self.generation_preview_choice, self.preload_model_policy_choice, self.clear_file_list_choice, self.multi_prompts_gen_type_choice, self.keep_intermediate_sliding_windows_choice,
             self.display_stats_choice, self.max_frames_multiplier_choice, self.keep_resolution_on_model_switch_choice, self.enable_4k_resolutions_choice, self.checkpoints_paths_choice, self.loras_root_choice, self.save_queue_if_crash_choice,
-            self.UI_theme_choice, self.floating_generate_button_choice, self.queue_color_scheme_choice, self.process_queues_when_browser_unfocused_choice, self.prevent_power_throttling_choice, self.compute_cache_choice, self.compute_cache_path_choice,
+            self.UI_theme_choice, self.UI_language_choice, self.floating_generate_button_choice, self.queue_color_scheme_choice, self.process_queues_when_browser_unfocused_choice, self.prevent_power_throttling_choice, self.compute_cache_choice, self.compute_cache_path_choice,
             self.quantization_choice, self.transformer_dtype_policy_choice, self.mixed_precision_choice,
             self.text_encoder_quantization_choice, self.compile_choice,
             self.depth_anything_v2_variant_choice,
@@ -1269,7 +1273,7 @@ class ConfigTabPlugin(WAN2GPPlugin):
             transformer_types_choices, show_all_model_filter_choice, fit_canvas_choice,
             attention_choice, sage2_first_step_precise_choice, generation_preview_choice, preload_model_policy_choice, clear_file_list_choice, multi_prompts_gen_type_choice, keep_intermediate_sliding_windows_choice,
             display_stats_choice, max_frames_multiplier_choice, keep_resolution_on_model_switch_choice, enable_4k_resolutions_choice, checkpoints_paths_choice, loras_root_choice, save_queue_if_crash_choice,
-            UI_theme_choice, floating_generate_button_choice, queue_color_scheme_choice, process_queues_when_browser_unfocused_choice, prevent_power_throttling_choice, compute_cache_choice, compute_cache_path_choice,
+            UI_theme_choice, UI_language_choice, floating_generate_button_choice, queue_color_scheme_choice, process_queues_when_browser_unfocused_choice, prevent_power_throttling_choice, compute_cache_choice, compute_cache_path_choice,
             quantization_choice, transformer_dtype_policy_choice, mixed_precision_choice,
             text_encoder_quantization_choice, compile_choice,
             depth_anything_v2_variant_choice,
@@ -1428,6 +1432,7 @@ class ConfigTabPlugin(WAN2GPPlugin):
             "multi_prompts_gen_type": prompt_parser.normalize_multi_prompts_mode(multi_prompts_gen_type_choice, default=prompt_parser.DEFAULT_MULTI_PROMPTS_MODE),
             "keep_intermediate_sliding_windows": keep_intermediate_sliding_windows_choice,
             "preload_model_policy": preload_model_policy_choice, "UI_theme": UI_theme_choice,
+            "UI_language": UI_language_choice,
             "floating_generate_button": floating_generate_button_choice,
             "fit_canvas": fit_canvas_choice,
             LLM_CONFIG_KEY: llm_config_choice,
@@ -1568,7 +1573,7 @@ class ConfigTabPlugin(WAN2GPPlugin):
             LLM_CONFIG_KEY,
             "max_frames_multiplier", "display_stats", "keep_resolution_on_model_switch", "enable_4k_resolutions", "max_reserved_loras", "keep_loras_loaded", "video_output_codec", "video_hardware_encoding", "background_video_save", "hdr_video_crf", "video_container",
             "embed_source_images", "image_output_codec", "audio_output_codec", "audio_stand_alone_output_codec", "checkpoints_paths", "loras_root", "save_queue_if_crash",
-            "UI_theme", "floating_generate_button", "queue_color_scheme", gradio_queue_focus_patch.FOCUS_QUEUE_SERVER_CONFIG_KEY, "prevent_power_throttling",
+            "UI_theme", "UI_language", "floating_generate_button", "queue_color_scheme", gradio_queue_focus_patch.FOCUS_QUEUE_SERVER_CONFIG_KEY, "prevent_power_throttling",
             COMPUTE_CACHE_KEY, COMPUTE_CACHE_PATH_KEY, media_cache.CONFIG_KEY,
         ]
 

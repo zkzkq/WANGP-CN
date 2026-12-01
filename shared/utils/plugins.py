@@ -24,6 +24,14 @@ from shared.utils.bundled_apps import migrate_featured_apps
 from shared.utils.wgp_config_migration import INSTALLED_REMOTE_PLUGINS_KEY, migrate_bundled_plugin_ids
 media_gen_label = "Media Generator"
 
+# i18n: translated-label helper (no-op until shared.i18n patches are active;
+# the import is deferred so importing this module stays cheap and safe).
+try:
+    from shared.i18n import t as i18n_translate
+except Exception:  # pragma: no cover - shared.i18n is optional
+    def i18n_translate(text):
+        return text
+
 COMMUNITY_PLUGINS_URL = "https://github.com/deepbeepmeep/Wan2GP/raw/refs/heads/main/plugins.json"
 PLUGIN_CATALOG_FILENAME = "plugins.json"
 PLUGIN_LOCAL_CATALOG_FILENAME = "plugins_local.json"
@@ -2054,10 +2062,14 @@ class WAN2GPApplication:
         
 
         for tab_info in all_tabs_to_render:
-            with gr.Tab(tab_info['label'], id=f"plugin_{tab_info['id']}") as new_tab:
+            # i18n: translate the displayed tab label but keep the English
+            # original for the tab_to_plugin_map lookups below.
+            display_label = i18n_translate(tab_info['label'])
+            with gr.Tab(display_label, id=f"plugin_{tab_info['id']}") as new_tab:
+                new_tab._i18n_orig_label = tab_info['label']
                 new_tab.elem_id = f"wangp-addon-tab-{new_tab._id}"
                 self.all_rendered_tabs.append(new_tab)
-                plugin = self.tab_to_plugin_map[new_tab.label]
+                plugin = self.tab_to_plugin_map.get(getattr(new_tab, "_i18n_orig_label", new_tab.label)) or self.tab_to_plugin_map[new_tab.label]
                 navigation = plugin_navigation(tab_info['plugin_id'], plugin)
                 if navigation and navigation.tab_id == new_tab.id:
                     from shared.utils.plugin_navigation import toolbar_html
@@ -2097,16 +2109,26 @@ class WAN2GPApplication:
                 continue
             event = tab.select(fn=self._handle_tab_selection, inputs=[state_component], outputs=None, show_progress="hidden")
             if tab in self.all_rendered_tabs:
-                plugin = self.tab_to_plugin_map[tab.label]
+                # i18n: map lookups use the untranslated label, with the
+                # translated label kept as a fallback.
+                lookup_label = getattr(tab, "_i18n_orig_label", tab.label)
+                plugin = self.tab_to_plugin_map.get(lookup_label, self.tab_to_plugin_map[tab.label])
                 event = set_save_form_event(event.then)
-                event.then(fn=self._handle_one_tab_selection, inputs=[state_component, gr.State(tab.label)],
+                event.then(fn=self._handle_one_tab_selection, inputs=[state_component, gr.State(lookup_label)],
                            outputs=plugin.on_tab_outputs if hasattr(plugin, "on_tab_outputs") else None,
                            show_progress="hidden", trigger_mode="multiple")
 
     def _handle_tab_selection(self, state: dict, evt: gr.SelectData):
         previous_tab_id = state.get("_active_plugin_tab", media_gen_label)
         new_tab_id = media_gen_label if evt is None else evt.value
-        
+        # i18n: a translated tab label may come back as evt.value; resolve
+        # it to the English key stored in tab_to_plugin_map.
+        if new_tab_id not in self.tab_to_plugin_map and isinstance(new_tab_id, str):
+            for english_label, translated in [(k, i18n_translate(k)) for k in self.tab_to_plugin_map]:
+                if new_tab_id == translated:
+                    new_tab_id = english_label
+                    break
+
         if previous_tab_id == new_tab_id:
             return
 
