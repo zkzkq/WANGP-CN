@@ -2,6 +2,9 @@
 
 -----
 <p align="center">
+  <a href="README_zh_CN.md">简体中文</a> | English
+</p>
+<p align="center">
 <b>WanGP by DeepBeepMeep : The best Open Source Generative Models Accessible to the GPU Poor</b>
 </p>
 
